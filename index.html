@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Do'kon tizimi</title>
+
+<style>
+body {
+    font-family: Arial;
+    text-align: center;
+    color: white;
+    margin: 0;
+    background: url('/mnt/data/Яркая сумка с логотипом.png') no-repeat center;
+    background-size: contain;
+    background-color: #0d1b2a;
+}
+
+.container {
+    max-width: 900px;
+    margin: auto;
+}
+
+button {
+    padding: 10px;
+    margin: 5px;
+    border-radius: 8px;
+    border: none;
+    background: #4CAF50;
+    color: white;
+    cursor: pointer;
+}
+
+input {
+    padding: 6px;
+}
+
+table {
+    width: 100%;
+    background: rgba(0,0,0,0.8);
+    border-collapse: collapse;
+}
+
+th, td {
+    border: 1px solid #ddd;
+    padding: 8px;
+}
+
+.card {
+    background: rgba(0,0,0,0.7);
+    padding: 10px;
+    margin-top: 10px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h2>🛒 Do'kon tizimi</h2>
+
+<button onclick="showAdd()">➕ Qo'shish</button>
+<button onclick="showList()">📦 Ro'yxat</button>
+<button onclick="sellUI()">💰 Sotish</button>
+<button onclick="showHistory()">📅 Kunlik daromadlar</button>
+
+<div id="content"></div>
+
+<div class="card">
+<p>Kirim: <input id="kirimInput" type="number"></p>
+<p>Chiqim: <input id="chiqimInput" type="number"></p>
+<p>Foyda: <span id="foyda">0</span></p>
+<p>📊 Bugungi daromad: <span id="todayIncome">0</span></p>
+</div>
+
+</div>
+
+<script>
+
+// -------- TIME (UZBEKISTAN) --------
+function getTodayUZ(){
+    return new Date().toLocaleDateString("en-CA", {
+        timeZone: "Asia/Tashkent"
+    });
+}
+
+// -------- DATA --------
+let products = JSON.parse(localStorage.getItem('products')) || [];
+let kirim = +localStorage.getItem('kirim') || 0;
+let chiqim = +localStorage.getItem('chiqim') || 0;
+let history = JSON.parse(localStorage.getItem('history')) || [];
+
+// -------- KUN RESET --------
+let today = getTodayUZ();
+let lastDate = localStorage.getItem("lastDate");
+
+if(lastDate !== today){
+    localStorage.setItem("lastDate", today);
+}
+
+// -------- INIT --------
+kirimInput.value = kirim;
+chiqimInput.value = chiqim;
+
+// -------- SAVE --------
+function save(){
+    localStorage.setItem('products', JSON.stringify(products));
+    localStorage.setItem('kirim', kirim);
+    localStorage.setItem('chiqim', chiqim);
+    localStorage.setItem('history', JSON.stringify(history));
+}
+
+// -------- UPDATE --------
+function update(){
+    document.getElementById('foyda').innerText = kirim - chiqim;
+
+    let today = getTodayUZ();
+
+    let todaySum = history
+        .filter(h => h.date === today)
+        .reduce((a,b)=>a+b.amount,0);
+
+    document.getElementById('todayIncome').innerText = todaySum;
+}
+
+update();
+
+
+// -------- ADD --------
+function showAdd(){
+    content.innerHTML = `
+    <input id="name" placeholder="Nomi"><br>
+    <input id="price" type="number" placeholder="Narxi"><br>
+    <input id="qty" type="number" placeholder="Soni"><br>
+    <button onclick="add()">Qo'shish</button>`;
+}
+
+function add(){
+    let n = document.getElementById("name").value;
+    let p = +document.getElementById("price").value;
+    let q = +document.getElementById("qty").value;
+
+    if(products.length >= 250){
+        alert("250 limit!");
+        return;
+    }
+
+    if(n && p && q){
+        products.push({n,p,q});
+        save();
+        showList();
+    } else {
+        alert("Ma'lumot to‘liq emas!");
+    }
+}
+
+
+// -------- LIST --------
+function showList(){
+    if(products.length === 0){
+        content.innerHTML = "Mahsulot yo‘q";
+        return;
+    }
+
+    let html = `<table>
+    <tr><th>ID</th><th>Nomi</th><th>Narxi</th><th>Soni</th><th>Amal</th></tr>`;
+
+    products.forEach((p,i)=>{
+        html += `
+        <tr>
+            <td>${i+1}</td>
+            <td>${p.n}</td>
+            <td><input value="${p.p}" onchange="edit(${i},'p',this.value)"></td>
+            <td><input value="${p.q}" onchange="edit(${i},'q',this.value)"></td>
+            <td><button onclick="del(${i})">❌</button></td>
+        </tr>`;
+    });
+
+    html += "</table>";
+    content.innerHTML = html;
+}
+
+function edit(i,f,v){
+    products[i][f] = +v;
+    save();
+}
+
+function del(i){
+    if(confirm("O'chirasizmi?")){
+        products.splice(i,1);
+        save();
+        showList();
+    }
+}
+
+
+// -------- SELL --------
+function sellUI(){
+    if(products.length === 0){
+        alert("Mahsulot yo‘q!");
+        return;
+    }
+
+    let opt = products.map((p,i)=>`<option value="${i}">${p.n}</option>`).join('');
+
+    content.innerHTML = `
+    <select id="sel">${opt}</select>
+    <input id="qty2" type="number">
+    <button onclick="sell()">Sotish</button>`;
+}
+
+function sell(){
+    let i = document.getElementById("sel").value;
+    let q = +document.getElementById("qty2").value;
+
+    if(products[i].q >= q){
+        products[i].q -= q;
+
+        let sum = q * products[i].p;
+        kirim += sum;
+
+        history.push({
+            date: getTodayUZ(),
+            amount: sum
+        });
+
+        kirimInput.value = kirim;
+
+        save();
+        update();
+        showList();
+
+        alert("Sotildi: " + sum);
+    } else {
+        alert("Yetarli emas!");
+    }
+}
+
+
+// -------- HISTORY --------
+function showHistory(){
+    if(history.length === 0){
+        content.innerHTML = "Ma'lumot yo‘q";
+        return;
+    }
+
+    let grouped = {};
+
+    history.forEach(h=>{
+        if(!grouped[h.date]) grouped[h.date]=0;
+        grouped[h.date]+=h.amount;
+    });
+
+    let html = "<div class='card'>";
+
+    for(let d in grouped){
+        html += `<p>${d} : ${grouped[d]}</p>`;
+    }
+
+    html += "</div>";
+
+    content.innerHTML = html;
+}
+
+
+// -------- MANUAL --------
+kirimInput.onchange = function(){
+    kirim = +this.value;
+    save();
+    update();
+};
+
+chiqimInput.onchange = function(){
+    chiqim = +this.value;
+    save();
+    update();
+};
+
+</script>
+
+</body>
+</html>
